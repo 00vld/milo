@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!app/
+!app/entrypoint.sh
+!app/package.json
+!app/package-lock.json
+!app/*.mjs
+!app/dashboard.html
+!app/test/
+!app/test/*.test.mjs

@@ -1,0 +1,92 @@
+name: botphone
+x-common: &common
+  image: milo-local:4.0
+  pull_policy: never
+  # Native Linux Engine. The desktop's loopback-only model is reachable as 127.0.0.1.
+  network_mode: host
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 128
+  volumes:
+    - state:/home/node/.local/share
+    - ./persona:/opt/persona:ro
+    - ./search:/opt/search:ro
+  stop_grace_period: 20s
+services:
+  bot:
+    <<: *common
+    build: .
+    command: ["serve"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "health.mjs"]
+      interval: 20s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: "1m"
+        max-file: "2"
+  console:
+    <<: *common
+    profiles: [tools]
+    command: ["menu"]
+    stdin_open: true
+    tty: true
+    logging:
+      driver: none
+  websearch:
+    profiles: [search]
+    image: searxng/searxng@sha256:bade17a7edf206091d44fa6230705e3710a99c72c8a050bfa6d9e9c3abbb14a5
+    restart: unless-stopped
+    user: "977:977"
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 192
+    environment:
+      GRANIAN_HOST: "0.0.0.0"
+      GRANIAN_WORKERS: "1"
+    ports:
+      - "127.0.0.1:18781:8080"
+    entrypoint: ["/bin/sh", "/milo-start.sh"]
+    volumes:
+      - ./search/settings.yml:/milo-settings.yml:ro
+      - ./search/start.sh:/milo-start.sh:ro
+    tmpfs:
+      - /etc/searxng:uid=977,gid=977,mode=0700,size=4m
+      - /var/cache/searxng:uid=977,gid=977,mode=0700,size=128m
+    healthcheck:
+      test: ["CMD","/usr/local/searxng/.venv/bin/python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3).read()"]
+      interval: 6s
+      timeout: 5s
+      retries: 12
+    logging:
+      driver: none
+  ollama:
+    profiles: [bundled]
+    image: ollama/ollama:0.40.24@sha256:f9a92abdf334d4b28a0f4549ba42b155382ed8cfb154e9a88411daa61fad8c60
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    ports:
+      - "127.0.0.1:11435:11434"
+    volumes:
+      - models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    logging:
+      driver: none
+volumes:
+  state:
+  models:
