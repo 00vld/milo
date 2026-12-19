@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Milo · Private chats</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101316;color:#f5f6f6;font:15px/1.55 system-ui,sans-serif}
+main{margin:auto;max-width:1080px;padding:0 5% 4rem}header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:25px 0;border-bottom:1px solid #303439;margin-bottom:36px}
+.logo{width:38px;background:#c0f598;border-radius:14px 14px 14px 3px;text-align:center;font:bold 24px/38px monospace;color:#101316}
+strong{font-size:22px;letter-spacing:-1px}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-1.8px;margin:0}
+h2{font-size:18px;margin:0 0 18px}p{margin:5px 0 14px;color:#adb5bd}small{font:12px monospace;letter-spacing:1px;color:#b5bfc6}
+#status{margin-left:auto;color:#f3c785}#status.on{color:#c0f598}
+nav{gap:22px;border-bottom:1px solid #363a3e;margin:18px 0}
+button,input,select,textarea{border:1px solid #393e45;border-radius:9px;background:#101317;color:inherit;font:inherit;padding:10px 13px}
+input,select,textarea{display:block;width:100%;margin:6px 0 14px;color:white}textarea{min-height:82px;resize:vertical}
+button{cursor:pointer;font-weight:600;background:#c0f598;color:#17220f;border-color:transparent;margin:4px 6px 4px 0}
+button:hover{filter:brightness(1.12)}button:disabled{opacity:.45;cursor:default}
+nav button{border-radius:0;padding:12px 0;background:none;color:#a8b0b7;border:0;border-bottom:2px solid transparent;margin:0}
+nav button.active{color:#c0f598;border-color:currentColor}
+section,article{padding:23px;background:#1a1e23;border-radius:16px;border:1px solid #2c3136;margin-bottom:14px}
+.grid{display:grid;gap:18px;grid-template-columns:1.15fr 1fr;align-items:start}
+label{display:block;font-size:14px;color:#c9cfd5;margin:10px 0}
+input[type=checkbox]{display:inline;width:auto;margin:0 9px 0 0;accent-color:#c0f598}
+summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere}details details{padding:14px 0}
+#notice{color:#c0f598;position:sticky;top:0;background:#101316;padding:9px;z-index:1}#notice:empty,[hidden]{display:none!important}
+.secondary{background:#2d333a;color:white}.danger{background:#382626;color:#ffb6af}
+.chat{background:radial-gradient(#424349 1px,transparent 1px) 0 0/14px 14px,#22272c;padding:28px 18px;border-radius:10px;margin-bottom:20px}
+.bubble{padding:12px 15px;border-radius:14px 14px 14px 3px;background:#383e46;width:fit-content;max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere}
+#sample{background:#c0f598;color:#162410;margin:0 0 17px auto;border-radius:14px 14px 3px 14px}
+#model,#notes{overflow-wrap:anywhere}
+@media(max-width:700px){.grid{display:block}section,article{padding:16px}nav{gap:15px}header{margin-bottom:20px}}
+</style>
+<main>
+<header><span class="logo">m</span><strong>Milo</strong><small id="platform">LOCAL</small><span id="status">Connecting…</span><button id="toggle" disabled>Go live</button></header>
+<h1 id="heading">Your assistant</h1><p id="model"></p>
+<nav><button class="active" data-tab="voice">Personality</button><button data-tab="chats" id="count">Chats</button><button data-tab="mail" id="mailtab">Inbox</button></nav>
+<div id="notice" role="status"></div>
+<div id="voice" class="grid">
+<section><h2>Identity</h2>
+<label>Bot name<input id="botname" maxlength="20"></label>
+<label>What should Milo call you?<input id="nickname" maxlength="40" placeholder="Your nickname"></label>
+<label>Tone<select id="tone"><option>Playful</option><option>Dry wit</option><option>Warm</option><option>Direct</option></select></label>
+<label>Writing style<textarea id="style" maxlength="300" placeholder="Short replies, dry humor, no emojis"></textarea></label>
+<label>Model timeout in seconds<input type="number" id="timeout" min="30" max="900"></label>
+<button id="save">Save changes</button></section>
+<section><h2>Reply preview</h2>
+<div class="chat"><div class="bubble" id="sample"></div><div class="bubble" id="reply"></div></div>
+<label>Message layout<select id="layout"><option value="full">Detailed</option><option value="compact">Compact</option><option value="custom">Custom header</option><option id="plain" value="plain">Text only</option></select></label>
+<label id="custom">Header<input id="template" maxlength="90" placeholder="{bot} → {name}"></label>
+<label><input type="checkbox" id="quote">Quote the original message</label>
+<p>Example only. No prompt leaves this page.</p>
+</section></div>
+<div id="chats" hidden><section id="addbox"><h2>Add WhatsApp DMs</h2><textarea id="numbers" placeholder="Phone numbers with country codes, separated by commas"></textarea><button id="add">Add chats</button><p>New chats start with owner-only access. Save each chat before editing the next.</p></section>
+<div id="people"></div></div>
+<div id="mail" hidden><section><h2 id="away"></h2><p>Approved friends can leave a note by tagging the bot. Notes stay out of model memory.</p>
+<button data-span="30m">Away 30m</button><button data-span="2h">Away 2h</button><button class="secondary" data-span="off">I'm back</button><button class="secondary" id="refresh">Refresh</button></section><div id="notes"></div></div>
+<p>Keep the terminal open. Closing this tab leaves live replies running until you pause or exit the terminal.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const token=location.hash.slice(1)||sessionStorage.getItem('milo');
+if(token)sessionStorage.setItem('milo',token);
+history.replaceState(null,'','/');
+let live=false,telegram=false;
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{
+ for(const item of document.querySelectorAll('[data-tab]')){
+   item.classList.toggle('active',item===b);
+   $(item.dataset.tab).hidden=item!==b;
+ }
+};
+function preview(){
+ const name=$('botname').value.replace(/^@/,'')||'Milo',layout=$('layout').value;
+ $('custom').hidden=layout!=='custom';
+ $('sample').textContent='@'+name+' what’s 750 divided by 3?';
+ const custom=($('template').value||'{bot}').replaceAll('{name}',$('nickname').value||'there').replaceAll('{bot}',name).replaceAll('{source}','server AI');
+ const header={full:'🤖 '+name+' · server AI\n',compact:name+' · ',custom:(!telegram&&!custom.includes(name)?name+' · ':'')+custom+'\n',plain:''};
+ $('reply').textContent=header[layout]+'250 each. I’ll take my cut in pizza.';
+}
+document.querySelector('#voice').oninput=preview;
+async function call(x){
+ $('notice').textContent='Working…';
+ try{
+   const res=await fetch('/settings',{method:'POST',headers:{Authorization:token},body:JSON.stringify(x)});
+   if(!res.ok)throw Error((await res.text())||'Reopen the private link from the terminal.');
+   draw(await res.json(),x.key);
+   $('notice').textContent=['read','pause','live'].includes(x.op)?'':'Saved';
+   if(x.op==='add')$('numbers').value='';
+ }catch(e){$('notice').textContent=e.message;}
+}
+$('save').onclick=()=>call({op:'save',name:$('botname').value,myName:$('nickname').value,style:$('style').value,tone:$('tone').selectedIndex,timeout:+$('timeout').value,layout:$('layout').value,template:$('template').value,quote:$('quote').checked});
+$('add').onclick=()=>call({op:'add',numbers:$('numbers').value});
+$('toggle').onclick=()=>{
+ if(live||confirm('Send automatic replies to new tags in every enabled DM? Unsaved edits will be lost.'))call({op:live?'pause':'live'});
+};
+$('refresh').onclick=()=>call({op:'read'});
+for(const b of document.querySelectorAll('[data-span]'))b.onclick=()=>call({op:'away',span:b.dataset.span});
+function draw(data,focus){
+ live=data.live;telegram=data.platform==='telegram';
+ $('toggle').disabled=false;$('toggle').textContent=live?'Pause':'Go live';
+ $('status').classList.toggle('on',live);
+ $('status').textContent=live?'● Live · pause to edit':'● Paused';
+ $('platform').textContent=data.platform.toUpperCase();
+ $('heading').textContent='@'+data.name;
+ $('model').textContent=(data.model||'No model selected')+'  ·  '+data.people.filter(p=>p.enabled).length+' active DMs  ·  Search '+(data.search?'on':'off');
+ $('botname').value=data.name;$('nickname').value=data.myName;$('tone').selectedIndex=data.tone;$('timeout').value=data.timeout;$('style').value=data.style||'';
+ $('plain').disabled=!telegram;$('layout').value=!telegram&&data.layout==='plain'?'compact':data.layout;
+ $('quote').checked=data.quote;$('template').value=data.template;preview();
+ $('away').textContent=data.away>Date.now()?'Away until '+new Date(data.away).toLocaleString():'Available';
+ $('mailtab').textContent='Inbox ('+data.inbox.length+')';$('notes').replaceChildren();
+ if(!data.inbox.length)$('notes').textContent='No saved messages.';
+ for(const n of data.inbox){
+  const a=document.createElement('article'),p=document.createElement('p');
+  p.textContent=n.from+' · '+new Date(n.at).toLocaleString();a.append(p,n.message);$('notes').append(a);
+ }
+ $('addbox').hidden=telegram;
+ $('count').textContent='Chats ('+data.people.length+')';$('people').replaceChildren();
+ for(const p of data.people){
+ const box=document.createElement('article');$('people').append(box);
+ const el=(parent,tag,text)=>{const n=document.createElement(tag);n.textContent=text||'';parent.append(n);return n};
+ const d=el(box,'details');d.open=p.key===focus;
+ el(d,'summary',(p.nick||'DM')+' '+(p.scope||'')+' · …'+p.last+' · '+(p.enabled?(p.both?'Both can tag':'Only you'):'Paused')+' · '+p.waiting+' waiting');
+ el(d,'p','Pins stay across memory resets. Clear a pin and save to remove it. Both people may see details in replies.');
+ const fields={};
+ for(const [k,title] of Object.entries({enabled:'Enabled',both:'Let this person tag the bot',web:'Allow this friend to use web search too (their query goes to external engines)',context:'We both agree to share up to 5 recent ordinary texts with my AI server when tagged',nick:'Nickname',note:'About this chat · use only shareable details',ownerPin:'Pin about me',guestPin:'Pin about my friend',jokePin:'Inside jokes · these are playful fiction',style:'Voice or length for this DM',greeting:'Custom greeting · {name} and {bot}'})){
+   if(data.platform==='telegram'&&k==='context'){fields[k]=()=>false;continue;}
+   const check=typeof p[k]==='boolean',label=el(d,'label',title),n=el(label,k==='note'||k.endsWith('Pin')?'textarea':'input');
+   if(check){n.type='checkbox';n.checked=p[k];label.prepend(n);}else n.value=p[k]||'';
+   if(k.endsWith('Pin'))n.maxLength=k==='jokePin'?350:240;
+   fields[k]=()=>check?n.checked:n.value;
+ }
+ const action=(title,fn)=>{const b=el(d,'button',title);b.onclick=fn;return b};
+ action('Save DM',()=>call({op:'person',key:p.key,...Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f()]))}));
+ if(p.memory.summary){el(d,'strong','What I remember');el(d,'p',p.memory.summary);}
+ const mem=el(d,'details');el(mem,'summary','Local memory');el(mem,'pre',JSON.stringify(p.memory,null,2));
+ action('Export memory',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(p.memory,null,2)],{type:'application/json'}));a.download='memory-'+p.last+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
+ for(const op of ['reset','remove'])action(op==='reset'?'Clear memory':'Remove DM',()=>{if(confirm('Clear memory and pending questions'+(op==='remove'?' and remove this DM':'')+'?'))call({op,key:p.key})}).className='danger';
+ }
+ for(const node of document.querySelectorAll('#voice :is(button,input,textarea,select),#chats :is(button,input,textarea,select)'))node.disabled=live;
+}
+call({op:'read'});
+</script></html>
